@@ -7,7 +7,7 @@ import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { startMttyd } from '../lib/mttyd.mjs';
 
-const dir = resolve(process.argv[2] || `${process.env.HOME}/projects/mtty/mttyd`);
+const dir = resolve(process.argv[2] || `${process.env.HOME}/projects/mtty/mtty/mttyd`);
 const cred = process.env.CLAUDE_CANARY_CREDENTIALS || `${process.env.HOME}/.claude-b/.credentials.json`;
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const results = [];

@@ -42,7 +42,7 @@ Run it after each update of Claude Code. It uses the login of `~/.claude-b` in a
 ## `tests/run.mjs`: protocol tests for mttyd
 
 ```sh
-node tests/run.mjs [path/to/mttyd]   # default: ~/projects/mtty/mttyd, else ~/projects/Purrminal/mttyd
+node tests/run.mjs [path/to/mttyd]   # default: ~/projects/mtty/mtty/mttyd, else ~/projects/Purrminal/mttyd
 ```
 
 It starts an isolated mttyd (new empty `HOME`, a random port, its own tmux socket through `MTTY_SOCK`) and sends the same WebSocket messages the app sends. It cannot touch your real login, sessions or the running mttyd. No taps, no screenshots. It runs in a few seconds.

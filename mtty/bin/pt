@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 
 const PKG = process.env.PT_PKG || 'com.spizganed.mtty.dev';
 const PORT = process.env.PT_PORT || '18767';
-const MTTYD = process.env.MTTYD_DIR || [`${process.env.HOME}/projects/mtty/mttyd`, `${process.env.HOME}/Projects/mtty/mttyd`, `${process.env.HOME}/projects/Purrminal/mttyd`].find(existsSync);
+const MTTYD = process.env.MTTYD_DIR || [`${process.env.HOME}/projects/mtty/mtty/mttyd`, `${process.env.HOME}/Projects/mtty/mttyd`, `${process.env.HOME}/projects/Purrminal/mttyd`].find(existsSync);
 // A hung adb server shows the phone as offline: adb-ready restarts it once.
 try { execFileSync('adb-ready', { stdio: 'inherit' }); } catch { process.exit(1); }
 // The Linux system in use (Settings, Linux systems) holds the token: Debian, Ubuntu or Arch.
