@@ -39,7 +39,7 @@ const waitFor = type => new Promise(resolve => ws.on('message', (raw, bin) => { 
 
 ws.on('error', e => { console.error('pt: ' + e.message); process.exit(2); });
 ws.on('open', async () => {
-  if (cmd === 'sessions') { const p = waitFor('sessions'); ws.send(JSON.stringify({ t: 'list' })); const m = await p; for (const s of m.list) console.log(`${s.name}\t${s.window}\t${s.path}\t${s.title || ""}`); }
+  if (cmd === 'sessions') { const p = waitFor('sessions'); ws.send(JSON.stringify({ t: 'list' })); const m = await p; for (const s of m.list) console.log(`${s.name}\t${s.window}\t${s.path}\t${s.title || ""}${s.reply != null ? `\treply: ${String(s.reply).slice(0, 60).replace(/\s+/g, " ")}` : ""}`); }
   else if (cmd === 'new') { const p = waitFor('created'); ws.send(JSON.stringify({ t: 'new', name: args[0], cwd: args[1], harness: args[2] || 'shell', model: args[3], ...(process.env.PT_HEADLESS ? { headless: true } : {}), ...(process.env.PT_MODE ? { mode: process.env.PT_MODE } : {}) })); console.log((await p).session); }
   else if (cmd === 'send') { ws.send(JSON.stringify({ t: 'send', session: args[0], text: args[1] })); await new Promise(r => setTimeout(r, 300)); }
   else if (cmd === 'capture') { const p = waitFor('capture'); ws.send(JSON.stringify({ t: 'capture', session: args[0], lines: 200 })); console.log((await p).text); }
