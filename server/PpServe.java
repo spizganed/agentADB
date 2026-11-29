@@ -65,6 +65,9 @@ public class PpServe {
     static String dump(int disp) {
         // Let the screen settle a short time: a dump during an animation gives old positions. pp wait polls anyway.
         try { ua.waitForIdle(150, 1500); } catch (Exception ignored) { }
+        // The node cache of a long-lived connection can keep old nodes (a list after a scroll, a page after Back).
+        // Each dump reads the screen fresh, as a new `uiautomator dump` does.
+        ua.clearCache();
         StringBuilder b = new StringBuilder("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy display=\"" + disp + "\">");
         SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
         List<AccessibilityWindowInfo> wins = all.get(disp);

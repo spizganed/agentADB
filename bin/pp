@@ -13,6 +13,7 @@
 #   pp hold "label" [n]      long press a node by its text or description
 #   pp swipe x1 y1 x2 y2     swipe, only when the app is in front
 #   pp scroll down|up        scroll the list most of one screen (down shows what is below)
+#   pp fling up|down [n]     n fast flings (default 3): pp fling up goes to the top of a list in one command
 #   pp find "label" [n]      scroll down until a node with the label shows, at most n screens (default 8); then pp tap it
 #   pp audit                 list targets under 48 dp and controls without a label (no image, no model)
 #   pp compare A.png B.png   print the screen regions that differ
@@ -294,7 +295,7 @@ case "$cmd" in
     end=$((SECONDS + ${2:-20}))
     while [ $SECONDS -lt $end ]; do
       dump | python3 "$HERE/../lib/find.py" has "$1" && exit 0
-      sleep 1
+      sleep 0.3
     done
     echo "pp: timed out waiting for: $1" >&2; exit 3 ;;
   go)
@@ -338,6 +339,15 @@ case "$cmd" in
   scroll)
     need_front
     case "$1" in up|down) scroll "$1" ;; *) echo "pp: scroll down|up" >&2; exit 1 ;; esac ;;
+  fling)
+    need_front
+    case "$1" in up|down) ;; *) echo "pp: fling up|down [n]" >&2; exit 1 ;; esac
+    read -r w h <<< "$(size)"
+    x=$((w / 2)); lo=$((h * 80 / 100)); hi=$((h * 25 / 100)); c=""
+    for _ in $(seq "${2:-3}"); do
+      if [ "$1" = up ]; then c="$c $INPUT swipe $x $hi $x $lo 40;"; else c="$c $INPUT swipe $x $lo $x $hi 40;"; fi
+    done
+    adb shell "$c sleep 0.4" ;;
   find)
     need_front
     for _ in $(seq "${2:-8}"); do
