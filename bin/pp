@@ -91,7 +91,48 @@ scroll() {
   local x=$((w / 2)) lo=$((h * 70 / 100)) hi=$((h * 30 / 100))
   if [ "$1" = up ]; then adb shell $INPUT swipe $x $hi $x $lo 300; else adb shell $INPUT swipe $x $lo $x $hi 300; fi
 }
+# The dump server (server/PpServe.java): one resident process on the phone that holds UiAutomation. A dump takes about 30 ms
+# there, against about 3 s for a new `uiautomator dump`. It listens on 127.0.0.1:$SERVE_PORT of the phone; from a PC, an
+# adb forward reaches it. pp starts it when no answer comes, and it stops itself after 10 min with no request.
+SERVE_PORT=${PP_SERVE_PORT:-9017}
+SERVE_JAR="$HERE/../server/ppserve.jar"
+serve_req() { timeout 8 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$0" && printf "%s\n" "$1" >&3 && cat <&3' "$SERVE_PORT" "$1" 2>/dev/null; }
+# The adb forward is for a PC only. On the phone itself, the forward would take the port of the server, and a request
+# would go back into the forward. The same kernel boot_id on both sides means the same machine.
+serve_forward() {
+  [ -s "$OUT/same-host" ] || { [ "$(adb exec-out cat /proc/sys/kernel/random/boot_id)" = "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" ] && echo 1 || echo 0; } > "$OUT/same-host"
+  [ "$(cat "$OUT/same-host")" = 1 ] || adb forward "tcp:$SERVE_PORT" "tcp:$SERVE_PORT" >/dev/null 2>&1
+}
+serve_start() {
+  [ -s "$SERVE_JAR" ] || return 1
+  local want have
+  want=$(md5sum "$SERVE_JAR" | cut -d' ' -f1); have=$(adb shell md5sum /data/local/tmp/ppserve.jar 2>/dev/null | cut -d' ' -f1)
+  [ "$want" = "$have" ] || adb push "$SERVE_JAR" /data/local/tmp/ppserve.jar >/dev/null || return 1
+  # setsid and </dev/null: the server must hold no stream of this adb shell, or the adb call waits for it to end.
+  adb shell -T 'ANDROID_DATA=/data/local/tmp CLASSPATH=/data/local/tmp/ppserve.jar:/system/framework/uiautomator.jar setsid nohup app_process / PpServe '"$SERVE_PORT"' 600 > /data/local/tmp/ppserve.log 2>&1 < /dev/null &' < /dev/null
+  serve_forward
+  local i; for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(serve_req ping)" = pong ] && return 0; sleep 0.3; done
+  echo "$(date '+%F %T') pp: the dump server did not start: $(adb shell cat /data/local/tmp/ppserve.log | tr '\n' ' ')" >> "$OUT/dump-errors.log"
+  return 1
+}
+serve_dump() {
+  local xml
+  xml=$(serve_req "dump ${DISP:--1}")
+  [ -n "$xml" ] || { serve_start && xml=$(serve_req "dump ${DISP:--1}"); }
+  case "$xml" in *"<hierarchy"*) printf '%s' "$xml" ;; *) return 1 ;; esac
+}
 dump() {
+  # The server first; the uiautomator command when it fails (PP_SERVE=0 forces that).
+  local xml
+  if [ "${PP_SERVE:-1}" != 0 ] && xml=$(serve_dump); then
+    if [ -n "$DISP" ] && ! printf '%s' "$xml" | command grep -q "package=\"$PKG\""; then
+      echo "$(date '+%F %T') pp $PP_CMD_LINE: display $DISP shows no node of $PKG" >> "$OUT/dump-errors.log"; echo "pp: display $DISP shows no node of $PKG" >&2; return 1
+    fi
+    printf '%s' "$xml"; return 0
+  fi
+  uia_dump
+}
+uia_dump() {
   # One dump file for each session. uiautomator serves one client at a time: a dump of another agent makes ours fail, so try 3 times.
   local X="$PHONE_DIR/pp${TAG:+-$TAG}.xml" try
   local err
