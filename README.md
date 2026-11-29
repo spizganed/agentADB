@@ -51,6 +51,7 @@ This logs in to an app and checks the result. Each line is one command.
 ```sh
 pp open                          # bring the app to the front
 pp wait "Sign in" 10             # wait up to 10 s for the login screen
+pp settle "Settings" 5         # wait until a node stops moving (a drawer slides in), then tap it
 pp tap "Email"                   # focus the field
 pp tap "Install" 3               # the third node with that label (a list of rows with one button each)
 pp hold "Message"                # long press (about 800 ms): opens a menu or an action

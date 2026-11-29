@@ -14,6 +14,7 @@
 #   pp swipe x1 y1 x2 y2     swipe, only when the app is in front
 #   pp scroll down|up        scroll the list most of one screen (down shows what is below)
 #   pp fling up|down [n]     n fast flings (default 3): pp fling up goes to the top of a list in one command
+#   pp settle "label" [secs] wait until the node stops moving (after a slide-in), before a tap
 #   pp find "label" [n]      scroll down until a node with the label shows, at most n screens (default 8); then pp tap it
 #   pp audit                 list targets under 48 dp and controls without a label (no image, no model)
 #   pp compare A.png B.png   print the screen regions that differ
@@ -298,6 +299,16 @@ case "$cmd" in
       sleep 0.3
     done
     echo "pp: timed out waiting for: $1" >&2; exit 3 ;;
+  settle)
+    # Waits until the node with the label stops moving: the same centre in two reads in a row (a drawer or a page that
+    # slides in). Tap after it, or the tap lands where the node was during the motion.
+    end=$((SECONDS + ${2:-5})); last=
+    while [ $SECONDS -lt $end ]; do
+      xy=$(dump | python3 "$HERE/../lib/find.py" tap "$1" 1)
+      [ -n "$xy" ] && [ "$xy" = "$last" ] && exit 0
+      last=$xy; sleep 0.15
+    done
+    echo "pp: still moving or gone: $1" >&2; exit 3 ;;
   go)
     bash "$0" tap "$1" || exit $?
     bash "$0" wait "$2" "${3:-20}" ;;
