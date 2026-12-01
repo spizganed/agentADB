@@ -240,9 +240,9 @@ case "$cmd" in
             # The watchdog runs on the phone, so no adb traffic keeps the phone awake. PP_IDLE=0: no watchdog.
             idle=${PP_IDLE:-60}
             if [ "$idle" -gt 0 ]; then
-              # One watchdog only: end every older one first (each start used to leave one behind). The loop ends when its display is gone:
+              # One watchdog only: end the older one by its pid file (pkill -f would match the adb client, which belongs to another uid when adb runs on the phone) (each start used to leave one behind). The loop ends when its display is gone:
               # `cmd power sleep` for an id that no longer exists put the whole phone to sleep (the screen locked by itself).
-              adb shell "pkill -f pp-idle-$d.pid; rm -f /data/local/tmp/pp-asleep-$d; date +%s > /data/local/tmp/pp-last-$d; nohup sh -c 'echo \$\$ > /data/local/tmp/pp-idle-$d.pid; while sleep 10; do cmd display get-displays | grep -q \"Display id $d:\" || exit 0; last=\$(cat /data/local/tmp/pp-last-$d 2>/dev/null || echo 0); now=\$(date +%s); if [ \$((now - last)) -gt $idle ] && [ ! -e /data/local/tmp/pp-asleep-$d ]; then cmd power sleep --display-id $d >/dev/null 2>&1; : > /data/local/tmp/pp-asleep-$d; fi; done' >/dev/null 2>&1 &"
+              adb shell "kill \$(cat /data/local/tmp/pp-idle-$d.pid 2>/dev/null) 2>/dev/null; rm -f /data/local/tmp/pp-asleep-$d; date +%s > /data/local/tmp/pp-last-$d; nohup sh -c 'echo \$\$ > /data/local/tmp/pp-idle-$d.pid; while sleep 10; do cmd display get-displays | grep -q \"Display id $d:\" || exit 0; last=\$(cat /data/local/tmp/pp-last-$d 2>/dev/null || echo 0); now=\$(date +%s); if [ \$((now - last)) -gt $idle ] && [ ! -e /data/local/tmp/pp-asleep-$d ]; then cmd power sleep --display-id $d >/dev/null 2>&1; : > /data/local/tmp/pp-asleep-$d; fi; done' >/dev/null 2>&1 &"
             fi
             echo "display $d"; exit 0
           fi
@@ -254,8 +254,8 @@ case "$cmd" in
         [ -s "$OUT/locked.pid" ] && kill "$(cat "$OUT/locked.pid")" 2>/dev/null
         # Without a terminal the device side does not end with adb: end it by name. The virtual device and its display go with it.
         # Only the display of this session: other agents keep theirs.
-        adb shell pkill -f "LockedDisplay.*pp-tag-${TAG:-main}" 2>/dev/null
-        [ -n "$DISP" ] && adb shell "pkill -f pp-idle-$DISP.pid 2>/dev/null; rm -f /data/local/tmp/pp-idle-$DISP.pid $DA $DL" 2>/dev/null
+        adb shell pkill -f "[L]ockedDisplay.*pp-tag-${TAG:-main}" 2>/dev/null
+        [ -n "$DISP" ] && adb shell "kill \$(cat /data/local/tmp/pp-idle-$DISP.pid 2>/dev/null) 2>/dev/null; rm -f /data/local/tmp/pp-idle-$DISP.pid $DA $DL" 2>/dev/null
         rm -f "$OUT/display.want"
         rm -f "$OUT/locked.pid"
         # The overlay setting is global: remove it only when this session set it.
