@@ -187,36 +187,44 @@ sleep 20
   await pause(500);
 });
 
+// Chat-only windows need a signed-in Claude Code: a token in settings.json does it.
+const signIn = () => {
+  mkdirSync(`${a.home}/.claude`, { recursive: true });
+  writeFileSync(`${a.home}/.claude/settings.json`, JSON.stringify({ env: { ANTHROPIC_AUTH_TOKEN: 'test' } }));
+};
+// A stand-in for claude that prints its init line (the chat id) and stays open.
+const initStandIn = id => `#!/bin/sh\nprintf '%s\\n' '{"type":"system","subtype":"init","session_id":"${id}"}'\nsleep 60\n`;
+
 // A user-found bug (2026-11-24): the user closed a chat and opened a new one in the same folder. The new chat has the same
 // session name, and it showed the old chat until its first message.
 test('a new session with the name of a closed one starts with an empty chat', async () => {
+  signIn();
   const bin = `${a.home}/bin`;
   mkdirSync(bin, { recursive: true });
   const cwd = `${a.home}/projects/reuse`;
   mkdirSync(cwd, { recursive: true });
   const tdir = `${a.home}/.claude/projects/${cwd.replace(/[^a-zA-Z0-9]/g, '-')}`;
   mkdirSync(tdir, { recursive: true });
-  const old = `${tdir}/old-chat.jsonl`;
-  writeFileSync(old, JSON.stringify({ type: 'user', uuid: 'u1', timestamp: new Date().toISOString(), cwd, message: { role: 'user', content: 'the old message' } }) + '\n');
-  // The first stand-in names the old transcript in its status file, as Claude Code does.
-  writeFileSync(`${bin}/claude`, `#!/bin/sh\nprintf '{"transcript_path":"${old}"}' > "$MTTY_STATUS"\nprintf '❯ \\n'\nsleep 30\n`);
+  const id = '5b1f0c1e-0000-4000-8000-000000000001';
+  writeFileSync(`${tdir}/${id}.jsonl`, JSON.stringify({ type: 'user', uuid: 'u1', timestamp: new Date().toISOString(), cwd, message: { role: 'user', content: 'the old message' } }) + '\n');
+  writeFileSync(`${bin}/claude`, initStandIn(id));
   chmodSync(`${bin}/claude`, 0o755);
   const seen = a.wait(m => m.t === 'chat' && (m.items || []).some(i => /the old message/.test(i.text || '')), 8000);
-  a.send({ t: 'new', name: 'reuse1', cwd, harness: 'claude' });
-  a.send({ t: 'attach', session: 'reuse1', cols: 48, rows: 16 });
+  a.send({ t: 'new', name: 'reuse1', cwd, harness: 'claude', headless: true });
+  a.send({ t: 'follow', session: 'reuse1' });
   await seen;
   // From the kill on, no chat message may carry the old chat.
   let leak = null;
   const spy = a.wait(m => { if (m.t === 'chat' && (m.items || []).some(i => /the old message/.test(i.text || ''))) leak = m; return false; }, 6000).catch(() => {});
   a.send({ t: 'kill', session: 'reuse1' });
   await a.wait(m => m.t === 'killed', 5000);
-  // The second stand-in is a new Claude Code before its first message: an empty status file, no transcript.
-  writeFileSync(`${bin}/claude`, `#!/bin/sh\nprintf '❯ \\n'\nsleep 30\n`);
-  const made = await a.ask({ t: 'new', name: 'reuse1', cwd, harness: 'claude' }, 'created');
+  // The second stand-in is a new Claude Code before its first message: no init line, no transcript.
+  writeFileSync(`${bin}/claude`, `#!/bin/sh\nsleep 60\n`);
+  const made = await a.ask({ t: 'new', name: 'reuse1', cwd, harness: 'claude', headless: true }, 'created');
   eq(made.session, 'reuse1', 'the new session takes the name');
   // The app still shows the chat of the closed session: only a reset clears it.
   const reset = a.wait(m => m.t === 'chat' && m.reset, 5000).then(m => m, () => null);
-  a.send({ t: 'attach', session: 'reuse1', cols: 48, rows: 16 });
+  a.send({ t: 'follow', session: 'reuse1' });
   const r = await reset;
   ok(r, 'the new session sent no chat reset: the app kept the old chat');
   eq(r.items, [], 'the reset of the new session is empty');
@@ -226,51 +234,25 @@ test('a new session with the name of a closed one starts with an empty chat', as
   await pause(500);
 });
 
-// The user (2026-11-24): the app said nothing while the agent tried its API again, as the terminal does.
-test('a Claude Code window that retries its API sends the cause and the wait', async () => {
+// A terminal window is a plain terminal: its busy state is the OSC 7501 state of the program, and a send goes in at once.
+test('a terminal window that sends OSC 7501 shows busy, then idle, and a send goes in at once', async () => {
   const bin = `${a.home}/bin`;
   mkdirSync(bin, { recursive: true });
   writeFileSync(`${bin}/claude`, `#!/bin/sh
-printf '* Cascading… (14s · ↓ 20 tokens)\\n'
-printf '  ⎿  API Error (Connection error.) · Retrying in 7 seconds… (attempt 2/10)\\n\\n'
-printf '────────────────────────\\n'
-printf '❯ \\n'
-printf '────────────────────────\\n'
-sleep 8
-`);
-  chmodSync(`${bin}/claude`, 0o755);
-  const cwd = `${a.home}/projects/retry`;
-  mkdirSync(cwd, { recursive: true });
-  a.send({ t: 'new', name: 'retry1', cwd, harness: 'claude' });
-  a.send({ t: 'attach', session: 'retry1', cols: 100, rows: 16 });
-  const m = await a.wait(x => x.t === 'working' && x.working?.detail, 10000);
-  eq(m.working.detail, 'Retrying 2/10: Connection error · next try in 7 s', 'detail');
-  a.send({ t: 'kill', session: 'retry1' });
-  await pause(500);
-});
-
-test('a message sent to a working window waits in the queue and goes in at the end', async () => {
-  const bin = `${a.home}/bin`;
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(`${bin}/claude`, `#!/bin/sh
-printf '* Pondering… (3s · ↓ 100 tokens)\\n\\n'
-printf '────────────────────────\\n'
-printf '❯ \\n'
-printf '────────────────────────\\n'
-sleep 6
-printf '\\033[2J\\033[H' # the turn is over: the screen of the agent goes away
+printf '\\033]7501;state=working\\007'; printf '❯ \\n'; sleep 5
+printf '\\033]7501;state=idle\\007'; sleep 20
 `);
   chmodSync(`${bin}/claude`, 0o755);
   const cwd = `${a.home}/projects/q1`;
   mkdirSync(cwd, { recursive: true });
   a.send({ t: 'new', name: 'q1', cwd, harness: 'claude' });
   a.send({ t: 'attach', session: 'q1', cols: 48, rows: 16 });
-  await pause(2000); // the window draws its spinner
-  const queued = a.wait(x => x.t === 'queue' && (x.list || []).length === 1, 8000);
-  a.send({ t: 'send', session: 'q1', text: 'echo queued-ok' });
-  eq((await queued).list[0].text, 'echo queued-ok', 'queued text');
-  // The stand-in ends its turn: the message goes in and the queue is empty.
-  await a.wait(x => x.t === 'queue' && (x.list || []).length === 0, 20000);
+  const busyOf = async () => (await a.ask({ t: 'list' }, 'sessions')).list.find(s => s.name === 'q1')?.busy;
+  const until = async (want, ms) => { for (let t = Date.now(); Date.now() - t < ms; await pause(500)) if (await busyOf() === want) return true; return false; };
+  ok(await until(true, 4000), 'the window shows busy while the program works');
+  const sent = await a.ask({ t: 'send', session: 'q1', text: 'echo hi', cid: 'c-q1' }, 'sent');
+  eq(sent.queued, false, 'a send to a working terminal window is not queued');
+  ok(await until(false, 10000), 'the window shows idle after the idle state');
   a.send({ t: 'kill', session: 'q1' });
   await pause(500);
 });
@@ -314,20 +296,22 @@ test('a schedule is saved, listed with its next run, refused when bad, and remov
 });
 
 test('two links on one chat share its reader: a link that joins late gets the chat, a new line reaches both', async () => {
+  signIn();
   const bin = `${a.home}/bin`;
   mkdirSync(bin, { recursive: true });
   const cwd = `${a.home}/projects/shared`;
   mkdirSync(cwd, { recursive: true });
   const tdir = `${a.home}/.claude/projects/${cwd.replace(/[^a-zA-Z0-9]/g, '-')}`;
   mkdirSync(tdir, { recursive: true });
-  const file = `${tdir}/shared-chat.jsonl`;
+  const id = '5b1f0c1e-0000-4000-8000-000000000002';
+  const file = `${tdir}/${id}.jsonl`;
   const line = (uuid, text) => JSON.stringify({ type: 'user', uuid, timestamp: new Date().toISOString(), cwd, message: { role: 'user', content: text } }) + '\n';
   writeFileSync(file, line('s1', 'the first message'));
-  writeFileSync(`${bin}/claude`, `#!/bin/sh\nprintf '{"transcript_path":"${file}"}' > "$MTTY_STATUS"\nprintf '❯ \\n'\nsleep 60\n`);
+  writeFileSync(`${bin}/claude`, initStandIn(id));
   chmodSync(`${bin}/claude`, 0o755);
   const has = text => m => m.t === 'chat' && (m.items || []).some(i => (i.text || '').includes(text));
   const first = a.wait(has('the first message'), 8000);
-  a.send({ t: 'new', name: 'shared1', cwd, harness: 'claude' });
+  a.send({ t: 'new', name: 'shared1', cwd, harness: 'claude', headless: true });
   a.send({ t: 'follow', session: 'shared1' });
   await first;
   const { startSecond } = await import('../lib/mttyd.mjs');
