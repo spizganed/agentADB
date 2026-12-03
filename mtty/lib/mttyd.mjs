@@ -1,7 +1,7 @@
 // Starts an isolated mttyd and gives a small client for its WebSocket protocol.
 // The mttyd gets a new empty HOME, its own port and its own tmux socket (MTTY_SOCK), so it never touches a real mttyd or its sessions.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 /** A second WebSocket connection to the same mttyd. */
 export async function startSecond(client) {
   const token = readFileSync(join(client.home, '.config', 'mtty', 'token'), 'utf8').trim();
-  const { WebSocket } = createRequire(join(client.dir, 'package.json'))('ws');
+  const { WebSocket } = createRequire(import.meta.url)('ws');
   const ws = new WebSocket(`ws://127.0.0.1:${client.port}/?token=${token}`);
   await new Promise((resolve, reject) => { ws.on('open', resolve); ws.on('error', reject); });
   const waiters = [];
@@ -38,7 +38,8 @@ export async function startMttyd({ dir, port = 20000 + Math.floor(Math.random() 
   // MTTY_LINK_DIR: the Rust mttyd puts its mtty-* links there, not in the real /usr/local/bin of this system.
   const env = { ...process.env, HOME: home, PATH: `${home}/bin:${process.env.PATH}`, MTTY_PORT: String(port), MTTY_SOCK: sock, MTTY_LINK_DIR: `${home}/bin` };
   // MTTYD_BIN: the Rust mttyd binary in place of `node server.js`. It finds its shell hooks and helpers in MTTYD_DIR.
-  const bin = process.env.MTTYD_BIN;
+  // With no server.js (mtty 2.0 and later) the Rust binary of the repo is the default.
+  const bin = process.env.MTTYD_BIN || (existsSync(join(dir, 'server.js')) ? null : join(dir, '..', 'mttyd-rs', 'target', 'debug', 'mttyd'));
   const child = bin ? spawn(bin, [], { cwd: dir, env: { ...env, MTTYD_DIR: dir }, stdio: ['ignore', 'pipe', 'pipe'] })
     : spawn('node', ['server.js'], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
@@ -50,7 +51,7 @@ export async function startMttyd({ dir, port = 20000 + Math.floor(Math.random() 
     child.on('exit', code => reject(new Error(`mttyd exited with ${code}:\n${log}`)));
   });
   const token = readFileSync(join(home, '.config', 'mtty', 'token'), 'utf8').trim();
-  const { WebSocket } = createRequire(join(dir, 'package.json'))('ws');
+  const { WebSocket } = createRequire(import.meta.url)('ws');
 
   const ws = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`);
   await new Promise((resolve, reject) => { ws.on('open', resolve); ws.on('error', reject); });

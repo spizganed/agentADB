@@ -17,7 +17,6 @@ import { createRequire } from 'node:module';
 
 const PKG = process.env.PT_PKG || 'com.spizganed.mtty.dev';
 const PORT = process.env.PT_PORT || '18767';
-const MTTYD = process.env.MTTYD_DIR || [`${process.env.HOME}/projects/mtty/mtty/mttyd`, `${process.env.HOME}/Projects/mtty/mttyd`, `${process.env.HOME}/projects/Purrminal/mttyd`].find(existsSync);
 // A hung adb server shows the phone as offline: adb-ready restarts it once.
 try { execFileSync('adb-ready', { stdio: 'inherit' }); } catch { process.exit(1); }
 // The Linux system in use (Settings, Linux systems) holds the token: Debian, Ubuntu or Arch.
@@ -27,7 +26,8 @@ const token = process.env.PT_TOKEN || (() => {
   return execFileSync('adb', ['shell', `run-as ${PKG} cat files/${distro}/root/.config/mtty/token`], { encoding: 'utf8' }).trim();
 })();
 if (!/^[0-9a-f]{32,}$/.test(token)) { console.error('pt: could not read the token (is this a debug build?)'); process.exit(2); }
-const { WebSocket } = createRequire(`${MTTYD}/package.json`)('ws');
+// ws comes from agentADB's own mtty/node_modules (npm install in mtty/): mtty 2.0 has no Node mttyd.
+const { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws');
 
 process.stdout.on('error', () => process.exit(0)); // a closed pipe (| head) is not an error
 const [cmd, ...args] = process.argv.slice(2);
