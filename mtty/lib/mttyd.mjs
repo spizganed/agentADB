@@ -36,7 +36,10 @@ export async function startMttyd({ dir, port = 20000 + Math.floor(Math.random() 
   const sock = `litterbox-${port}`;
   // ~/bin of the new home comes first: a test can put a stand-in for an agent there.
   const env = { ...process.env, HOME: home, PATH: `${home}/bin:${process.env.PATH}`, MTTY_PORT: String(port), MTTY_SOCK: sock };
-  const child = spawn('node', ['server.js'], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  // MTTYD_BIN: the Rust mttyd binary in place of `node server.js`. It finds its shell hooks and helpers in MTTYD_DIR.
+  const bin = process.env.MTTYD_BIN;
+  const child = bin ? spawn(bin, [], { cwd: dir, env: { ...env, MTTYD_DIR: dir }, stdio: ['ignore', 'pipe', 'pipe'] })
+    : spawn('node', ['server.js'], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`mttyd did not start:\n${log}`)), 20000);
@@ -81,6 +84,7 @@ export async function startMttyd({ dir, port = 20000 + Math.floor(Math.random() 
       ws.close();
       child.kill();
       spawn('tmux', ['-L', sock, 'kill-server'], { stdio: 'ignore' }); // only the socket of this run
+      spawn('pkill', ['-f', `mtty-ptyhost ${home}/`], { stdio: 'ignore' }); // the PTY host of this run outlives mttyd
       await new Promise(r => setTimeout(r, 300));
       rmSync(home, { recursive: true, force: true });
     },

@@ -1,4 +1,5 @@
 // Protocol tests for mtty's mttyd. Usage: node tests/run.mjs [path to the mttyd folder]
+// MTTYD_BIN=<binary> runs the Rust mttyd in place of `node server.js`; MTTY_ONLY=<regex> runs only the matching tests.
 // They run an isolated mttyd (new HOME, other port, own tmux socket). They never touch your real login or sessions.
 import { resolve } from 'node:path';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -349,12 +350,15 @@ test('an unknown message gets an error', async () => {
   ok(/unknown message/.test(m.error), m.error);
 });
 
+// MTTY_ONLY: a regular expression; only the tests whose name matches run.
+const only = process.env.MTTY_ONLY ? new RegExp(process.env.MTTY_ONLY, 'i') : null;
+const chosen = only ? tests.filter(t => only.test(t.name)) : tests;
 let failed = 0;
 a = await startMttyd({ dir });
-for (const { name, fn } of tests) {
+for (const { name, fn } of chosen) {
   try { await fn(); console.log(`ok   ${name}`); }
   catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message}`); }
 }
 await a.stop();
-console.log(failed ? `\n${failed} of ${tests.length} failed` : `\nall ${tests.length} passed`);
+console.log(failed ? `\n${failed} of ${chosen.length} failed` : `\nall ${chosen.length} passed`);
 process.exit(failed ? 1 : 0);
