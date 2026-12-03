@@ -35,7 +35,8 @@ export async function startMttyd({ dir, port = 20000 + Math.floor(Math.random() 
   for (const [path, text] of Object.entries(files)) { mkdirSync(dirname(join(home, path)), { recursive: true }); writeFileSync(join(home, path), text); }
   const sock = `litterbox-${port}`;
   // ~/bin of the new home comes first: a test can put a stand-in for an agent there.
-  const env = { ...process.env, HOME: home, PATH: `${home}/bin:${process.env.PATH}`, MTTY_PORT: String(port), MTTY_SOCK: sock };
+  // MTTY_LINK_DIR: the Rust mttyd puts its mtty-* links there, not in the real /usr/local/bin of this system.
+  const env = { ...process.env, HOME: home, PATH: `${home}/bin:${process.env.PATH}`, MTTY_PORT: String(port), MTTY_SOCK: sock, MTTY_LINK_DIR: `${home}/bin` };
   // MTTYD_BIN: the Rust mttyd binary in place of `node server.js`. It finds its shell hooks and helpers in MTTYD_DIR.
   const bin = process.env.MTTYD_BIN;
   const child = bin ? spawn(bin, [], { cwd: dir, env: { ...env, MTTYD_DIR: dir }, stdio: ['ignore', 'pipe', 'pipe'] })
