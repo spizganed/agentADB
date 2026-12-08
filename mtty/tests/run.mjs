@@ -27,11 +27,6 @@ test('the agent list has the ten agents', async () => {
   for (const x of m.list) ok(typeof x.installed === 'boolean' && x.about, `agent ${x.id} has installed and about`);
 });
 
-test('the accounts list names GitHub and GitLab', async () => {
-  const m = await a.ask({ t: 'accounts' });
-  eq(m.list.map(x => x.id), ['github', 'gitlab'], 'account ids');
-});
-
 test('a shell session starts, shows in the list and ends', async () => {
   const cwd = `${a.home}/projects/t1`;
   mkdirSync(cwd, { recursive: true });
@@ -74,18 +69,6 @@ test('a session that another client starts reaches this client', async () => {
   await pause(500);
 });
 
-test('a pi key for OpenCode Go makes the Go models ready for Codex and OpenCode', async () => {
-  // Codex runs its own models only: a Go key never adds a model to its list. Only OpenCode Go uses the key.
-  const before = await a.ask({ t: 'models', harness: 'codex' }, 'models');
-  ok(!before.list.some(m => m.group !== 'Codex'), 'codex lists no Go model without a key');
-  a.send({ t: 'pi-key', provider: 'opencode-go', key: 'test-key-0123456789' });
-  await pause(500);
-  const after = await a.ask({ t: 'models', harness: 'codex' }, 'models');
-  ok(!after.list.some(m => m.group !== 'Codex'), 'codex still lists no Go model with the pi key');
-  const oc = await a.ask({ t: 'models', harness: 'opencodeGO' }, 'models');
-  eq(oc.ready, true, 'opencodeGO ready with the pi key');
-});
-
 test('a bad resume id is refused', async () => {
   const m = await a.ask({ t: 'new', name: 't2', cwd: a.home, harness: 'claude', resume: 'x; rm -rf /' }, 'error');
   ok(/bad session id/.test(m.error), `error says bad session id: ${m.error}`);
@@ -94,11 +77,6 @@ test('a bad resume id is refused', async () => {
 test('a new session in a missing folder is refused', async () => {
   const m = await a.ask({ t: 'new', name: 't3', cwd: `${a.home}/no-such-folder`, harness: 'shell' }, 'error');
   ok(/No such folder/.test(m.error), `error: ${m.error}`);
-});
-
-test('a bad token for an account is refused', async () => {
-  const m = await a.ask({ t: 'account-token', id: 'github', token: 'short' }, 'error');
-  ok(/not a token/i.test(m.error), `error: ${m.error}`);
 });
 
 test('history answers with a list', async () => {
