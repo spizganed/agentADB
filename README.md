@@ -111,6 +111,8 @@ After `pp display overlay` or `pp display hidden`, `open`, `texts`, `tap`, `type
 - A locked phone and no second display: input commands stop with exit code 11 and say to run `pp display hidden`. `pp locked` exits 0 when the phone is locked.
 - The hidden display has its own focus and cannot take the top focus (`VIRTUAL_DISPLAY_FLAG_OWN_FOCUS` and `STEAL_TOP_FOCUS_DISABLED`, Android 14 and newer): a `pp open` or `pp tap` there does not close the keyboard of the user on the phone screen.
 - `locked`: no window, and it keeps working while the phone is locked. It is a display of a virtual device, with its own power group: the power button sleeps only the phone screen. It makes a companion association for the adb shell once. No keyboard window, as `hidden`. Android 14 and newer. Why and how: `research/LOCKED-DISPLAY.md`.
+- The second display stays awake: `locked` holds a wakelock for its own power group (not the phone screen), so a short screen-off timeout (20 s on some Samsung builds) does not sleep it. The idle sleep (`PP_IDLE`) still works. Every `pp` command also wakes a display whose state is OFF, whatever put it to sleep. The lock goes with `pp display off` or when the helper dies.
+- OEM overlays: when the top activity of the second display belongs to a known OEM package (Samsung DeX onboarding and the like), `pp open` and the front check press back on that display, up to 3 times. `PP_OVERLAY_PKGS="pkg1 pkg2"` replaces the list (default in `bin/pp`, `OVERLAY_PKGS`). `PP_OVERLAYS=0` turns it off. The default package names are a best guess, not checked on a Samsung phone.
 - Each call is tested on Android 16. `pp states` and `pp audit` still use the phone screen.
 
 ### `pp states`: light, dark and large text in one image

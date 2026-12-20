@@ -57,9 +57,10 @@ fi
 DL=/data/local/tmp/pp-last-$DISP; DA=/data/local/tmp/pp-asleep-$DISP
 INPUT="input"; [ -n "$DISP" ] && INPUT="input -d $DISP"
 # The idle watchdog sleeps the display group (a flag file marks it). Any command that is not about the display wakes it
-# and marks the use time. KEYCODE_WAKEUP on the display wakes its power group only, not the phone screen.
+# and marks the use time. KEYCODE_WAKEUP on the display wakes its power group only, not the phone screen. It also wakes a
+# display that the system put to sleep (the screen-off timeout; the flag file is missing then): its state is OFF.
 if [ -n "$DISP" ] && [ "$1" != display ]; then
-  woke=$(adb shell "date +%s > $DL; if [ -e $DA ]; then rm -f $DA; input -d $DISP keyevent KEYCODE_WAKEUP; echo woke; fi" | tr -d '\r')
+  woke=$(adb shell "date +%s > $DL; if [ -e $DA ] || cmd display get-displays | grep \"Display id $DISP:\" | grep -q \"state OFF\"; then rm -f $DA; input -d $DISP keyevent KEYCODE_WAKEUP; echo woke; fi" | tr -d '\r')
   [ "$woke" = woke ] && sleep 1
 fi
 # PP_HOME=1: the home screen counts as in front too, for widget and tile work. The home app comes from the HOME intent.
@@ -74,8 +75,25 @@ front() {
     adb shell dumpsys activity activities | awk -v d="$DISP" '/^Display #/ { on = ($2 == "#" d) } on && /topResumedActivity/ { print; exit }' | command grep -q "$PKG/"
   else adb shell dumpsys activity activities | command grep -q "topResumedActivity.*$PKG/"; fi
 }
+# OEM overlays (Samsung DeX onboarding and the like) can open on the second display over the app. When the top activity of the
+# display belongs to a package of the list, press back on that display (up to 3 times). Add packages to PP_OVERLAY_PKGS
+# (space separated; it replaces the list). PP_OVERLAYS=0 turns this off.
+OVERLAY_PKGS="${PP_OVERLAY_PKGS:-com.sec.android.desktopmode.uiservice com.samsung.android.desktopsystemui com.sec.android.app.desktoplauncher com.samsung.android.app.dexonboarding com.samsung.android.dex}"
+dismiss_overlay() {
+  [ -n "$DISP" ] && [ "${PP_OVERLAYS:-1}" != 0 ] || return 1
+  local i p top cleared=1
+  for i in 1 2 3; do
+    top=$(adb shell dumpsys activity activities | awk -v d="$DISP" '/^Display #/ { on = ($2 == "#" d) } on && /topResumedActivity/ { print; exit }')
+    for p in $OVERLAY_PKGS; do
+      case "$top" in *" $p/"*) adb shell $INPUT keyevent 4; echo "pp: closed the overlay of $p on display $DISP" >&2; cleared=0; sleep 1; continue 2 ;; esac
+    done
+    break
+  done
+  return $cleared
+}
 need_front() {
   front && return
+  dismiss_overlay && front && return
   # A locked phone has nothing in front: say so, and name the way out.
   if [ -z "$DISP" ] && adb shell dumpsys window | command grep -q 'isKeyguardShowing=true'; then
     echo "pp: the phone is locked. Run pp display hidden: it works while the phone is locked." >&2; exit 11
@@ -178,6 +196,7 @@ case "$cmd" in
     if [ -n "$DISP" ]; then
       act=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$PKG" | tail -1 | tr -d '\r')
       adb shell am start --display "$DISP" -n "$act" >/dev/null
+      sleep 1.5; dismiss_overlay || true
     else adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; fi ;;
   display)
     # overlay, hidden and locked reuse the display that is on: a second start would make a new display with a new id.

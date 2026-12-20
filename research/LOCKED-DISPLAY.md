@@ -32,3 +32,4 @@ Steps (the test tool is `VD2.java` in this folder):
   - C1 (display exists and sleeps, no agent, 10 min) 85 mAh/h. C2 (display awake, no agent, 11 min) 282 mAh/h. The idle sleep of the display group cuts the display cost by about 70 %. C1 is below every baseline run. A git push ran during C2, so C2 is a little high.
 - Android 14 to 16: `OWN_DISPLAY_GROUP` may work there as it is (no separate timeouts). Not tested.
 - Done: `pp display locked` uses this tool (`lib/locked/`). Rebuild the dex after a change: `javac -cp android.jar`, then `d8 --min-api 34 --output lib/locked`.
+- The helper holds a SCREEN_BRIGHT wakelock bound to the display (power group of the display, not group 0): the screen-off timeout does not sleep the group, `cmd power sleep --display-id` still does (tested on Android 17).

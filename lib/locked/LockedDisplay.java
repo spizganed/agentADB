@@ -21,6 +21,24 @@ import java.util.concurrent.Executor;
  * Usage: app_process / LockedDisplay ASSOCIATION_ID W H DPI FLAGS(hex)
  */
 public class LockedDisplay {
+    // Holds a bright wakelock for the display, so the screen-off timeout (20 s on some OEM builds) never sleeps its power
+    // group. An explicit `cmd power sleep --display-id` still sleeps it. The lock goes when this process ends.
+    static void keepAwake(final Context shell, final int displayId) throws Exception {
+        Context ctx = new ContextWrapper(shell) {
+            public int getDisplayId() { return displayId; }
+        };
+        Class<?> pmC = Class.forName("android.os.PowerManager");
+        Object ipm = Class.forName("android.os.IPowerManager$Stub").getMethod("asInterface", IBinder.class)
+            .invoke(null, Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "power"));
+        Constructor<?> k = null;
+        for (Constructor<?> x : pmC.getDeclaredConstructors()) if (x.getParameterTypes().length == 4) k = x;
+        k.setAccessible(true);
+        Object pm = k.newInstance(ctx, ipm, null, new Handler(Looper.getMainLooper()));
+        Object wl = pmC.getMethod("newWakeLock", int.class, String.class).invoke(pm, 0x0000000a, "pp-display");
+        wl.getClass().getMethod("acquire").invoke(wl);
+        System.out.println("wakelock " + wl);
+    }
+
     public static void main(String[] args) throws Exception {
         int assoc = Integer.parseInt(args[0]);
         int w = Integer.parseInt(args[1]), h = Integer.parseInt(args[2]), dpi = Integer.parseInt(args[3]);
@@ -69,7 +87,9 @@ public class LockedDisplay {
         Executor ex = Runnable::run;
         Method cvd = device.getClass().getMethod("createVirtualDisplay", VirtualDisplayConfig.class, Executor.class, VirtualDisplay.Callback.class);
         VirtualDisplay vd = (VirtualDisplay) cvd.invoke(device, cfg, ex, null);
-        System.out.println("display " + vd.getDisplay().getDisplayId());
+        int displayId = vd.getDisplay().getDisplayId();
+        System.out.println("display " + displayId);
+        try { keepAwake(shell, displayId); } catch (Throwable t) { System.out.println("keep-awake failed: " + t); }
         Looper.loop();
     }
 }
